@@ -33,6 +33,27 @@ class RoadsTest extends LayerTest {
     ));
   }
 
+  private FeatureCollector processTrailOnlyWith(String... arguments) {
+    Map<String, Object> tags = new HashMap<>();
+    List<String> argumentList = List.of(arguments);
+    if (argumentList.size() % 2 == 0) {
+      for (int i = 0; i < argumentList.size(); i += 2) {
+        tags.put(argumentList.get(i), argumentList.get(i + 1));
+      }
+    }
+
+    var feature = SimpleFeature.create(
+      newLineString(0, 0, 1, 1),
+      tags,
+      "osm",
+      null,
+      0
+    );
+    var collector = featureCollectorFactory.get(feature);
+    new Roads(countryCoder, true).processOsm(feature, collector);
+    return collector;
+  }
+
   private FeatureCollector processWithRelationAndCoords(String network, double startLon, double startLat, double endLon,
     double endLat, String... arguments) {
     var relationResult = profile.preprocessOsmRelation(new OsmElement.Relation(1, Map.of(
@@ -137,6 +158,76 @@ class RoadsTest extends LayerTest {
     assertFeatures(12,
       List.of(),
       processWith("highway", highway)
+    );
+  }
+
+  @Test
+  void testHikingMtbOnlyKeepsTrailScales() {
+    assertFeatures(13,
+      List.of(Map.of("kind", "path",
+        "kind_detail", "path",
+        "sac_scale", "mountain_hiking",
+        "mtb:scale", "2"
+      )),
+      processTrailOnlyWith("highway", "path",
+        "sac_scale", "mountain_hiking",
+        "mtb:scale", "2"
+      )
+    );
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+    "path",
+    "track",
+    "footway",
+    "bridleway",
+    "steps"
+  })
+  void testHikingMtbOnlyKeepsTrailHighways(String highway) {
+    assertFeatures(15,
+      List.of(Map.of("kind", "path",
+        "kind_detail", highway
+      )),
+      processTrailOnlyWith("highway", highway)
+    );
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+    "motorway",
+    "primary",
+    "residential",
+    "service",
+    "pedestrian",
+    "cycleway"
+  })
+  void testHikingMtbOnlyExcludesNonTrailHighways(String highway) {
+    assertFeatures(15,
+      List.of(),
+      processTrailOnlyWith("highway", highway)
+    );
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+    "sidewalk",
+    "crossing"
+  })
+  void testHikingMtbOnlyExcludesFootwayAccessors(String footway) {
+    assertFeatures(15,
+      List.of(),
+      processTrailOnlyWith("highway", "footway",
+        "footway", footway
+      )
+    );
+  }
+
+  @Test
+  void testHikingMtbOnlyExcludesRoadsNonHighways() {
+    assertFeatures(15,
+      List.of(),
+      processTrailOnlyWith("railway", "rail")
     );
   }
 

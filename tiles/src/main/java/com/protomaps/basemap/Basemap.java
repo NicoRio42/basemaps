@@ -41,6 +41,11 @@ public class Basemap extends ForwardingProfile {
 
   public Basemap(QrankDb qrankDb, CountryCoder countryCoder, Clip clip,
     String layer) {
+    this(qrankDb, countryCoder, clip, layer, false);
+  }
+
+  public Basemap(QrankDb qrankDb, CountryCoder countryCoder, Clip clip,
+    String layer, boolean hikingMtbOnly) {
 
     if (layer.isEmpty() || layer.equals(Boundaries.LAYER_NAME)) {
       var admin = new Boundaries();
@@ -86,7 +91,7 @@ public class Basemap extends ForwardingProfile {
     }
 
     if (layer.isEmpty() || layer.equals(Roads.LAYER_NAME)) {
-      var roads = new Roads(countryCoder);
+      var roads = new Roads(countryCoder, hikingMtbOnly);
       registerHandler(roads);
       registerSourceHandler("osm", roads::processOsm);
       registerSourceHandler("pm:overture", roads::processOverture);
@@ -226,7 +231,7 @@ public class Basemap extends ForwardingProfile {
                                 (default: monaco, e.g., us/california, washington)
         --overture=<path>       Path to Overture Maps Parquet file (mutually exclusive with --area)
         --maxzoom=<n>           Maximum zoom level (default: 15)
-        --layer=<name>          Process only a single layer (optional)
+        --layer=<name>          Process only a single layer (default: roads)
                                 Valid values: boundaries, buildings, landuse, landcover,
                                               places, pois, roads, transit, water, earth
         --clip=<path>           GeoJSON file path to clip tileset (optional)
@@ -261,6 +266,27 @@ public class Basemap extends ForwardingProfile {
 
     var countryCoder = CountryCoder.fromJarResource();
 
+    List<String> availableLayers = List.of(
+      Boundaries.LAYER_NAME,
+      Buildings.LAYER_NAME,
+      Landuse.LAYER_NAME,
+      Landcover.LAYER_NAME,
+      Places.LAYER_NAME,
+      Pois.LAYER_NAME,
+      Roads.LAYER_NAME,
+      Transit.LAYER_NAME,
+      Water.LAYER_NAME,
+      Earth.LAYER_NAME
+    );
+
+    String layer = args.getString("layer",
+      "Process only a single layer. Possible values are: " + String.join(", ", availableLayers), Roads.LAYER_NAME);
+    if (!(layer.isEmpty() || availableLayers.contains(layer))) {
+      LOGGER.error("Error: --layer={} is not a valid option. Possible values are: {}", layer,
+        String.join(", ", availableLayers));
+      System.exit(1);
+    }
+
     String area = args.getString("area", "Geofabrik area name to download, or filename in data/sources/", "");
     String overtureFile = args.getString("overture", "Path to Overture Maps directory or .parquet file", "");
 
@@ -283,9 +309,12 @@ public class Basemap extends ForwardingProfile {
       }
     }
 
-    var planetiler = Planetiler.create(args)
-      .addNaturalEarthSource("ne", sourcesDir.resolve("natural_earth_vector.sqlite.zip"),
+    var planetiler = Planetiler.create(args);
+
+    if (needsSource(layer, Boundaries.LAYER_NAME, Landcover.LAYER_NAME, Water.LAYER_NAME, Earth.LAYER_NAME)) {
+      planetiler.addNaturalEarthSource("ne", sourcesDir.resolve("natural_earth_vector.sqlite.zip"),
         "https://naciscdn.org/naturalearth/packages/natural_earth_vector.sqlite.zip");
+    }
 
     if (!overtureFile.isEmpty()) {
       Path base = args.inputFile("overture", "overture base directory", Path.of("data", "overture"));
@@ -304,35 +333,43 @@ public class Basemap extends ForwardingProfile {
       );
     } else {
       // Add OSM and GeoPackage sources
-      planetiler
-        .addOsmSource("osm", Path.of("data", "sources", area + ".osm.pbf"), "geofabrik:" + area)
-        .addShapefileSource("osm_water", sourcesDir.resolve("water-polygons-split-3857.zip"),
-          "https://osmdata.openstreetmap.de/download/water-polygons-split-3857.zip")
-        .addShapefileSource("osm_land", sourcesDir.resolve("land-polygons-split-3857.zip"),
-          "https://osmdata.openstreetmap.de/download/land-polygons-split-3857.zip")
-        .addGeoPackageSource("landcover", sourcesDir.resolve("daylight-landcover.gpkg"),
+      planetiler.addOsmSource("osm", Path.of("data", "sources", area + ".osm.pbf"), "geofabrik:" + area);
+      if (needsSource(layer, Water.LAYER_NAME)) {
+        planetiler.addShapefileSource("osm_water", sourcesDir.resolve("water-polygons-split-3857.zip"),
+          "https://osmdata.openstreetmap.de/download/water-polygons-split-3857.zip");
+      }
+      if (needsSource(layer, Earth.LAYER_NAME)) {
+        planetiler.addShapefileSource("osm_land", sourcesDir.resolve("land-polygons-split-3857.zip"),
+          "https://osmdata.openstreetmap.de/download/land-polygons-split-3857.zip");
+      }
+      if (needsSource(layer, Landcover.LAYER_NAME)) {
+        planetiler.addGeoPackageSource("landcover", sourcesDir.resolve("daylight-landcover.gpkg"),
           "https://r2-public.protomaps.com/datasets/daylight-landcover.gpkg");
+      }
     }
 
     Path pgfEncodingZip = sourcesDir.resolve("pgf-encoding.zip");
     Path qrankCsv = sourcesDir.resolve("qrank.csv.gz");
+    QrankDb qrankDb = null;
 
-    if (!Files.exists(qrankCsv)) {
-      Downloader.create(planetiler.config())
-        .add("qrank", "https://qrank.toolforge.org/download/qrank.csv.gz", qrankCsv)
-        .run();
-    }
-
-    var qrankDb = QrankDb.fromCsv(qrankCsv);
-
-    if (!Files.exists(pgfEncodingZip)) {
-      Downloader.create(planetiler.config())
-        .add("pgf-encoding", "https://wipfli.github.io/pgf-encoding/pgf-encoding.zip", pgfEncodingZip)
-        .run();
+    if (needsSource(layer, Pois.LAYER_NAME)) {
+      if (!Files.exists(qrankCsv)) {
+        Downloader.create(planetiler.config())
+          .add("qrank", "https://qrank.toolforge.org/download/qrank.csv.gz", qrankCsv)
+          .run();
+      }
+      qrankDb = QrankDb.fromCsv(qrankCsv);
     }
 
     FontRegistry fontRegistry = FontRegistry.getInstance();
-    fontRegistry.setZipFilePath(pgfEncodingZip.toString());
+    if (!Roads.LAYER_NAME.equals(layer)) {
+      if (!Files.exists(pgfEncodingZip)) {
+        Downloader.create(planetiler.config())
+          .add("pgf-encoding", "https://wipfli.github.io/pgf-encoding/pgf-encoding.zip", pgfEncodingZip)
+          .run();
+      }
+      fontRegistry.setZipFilePath(pgfEncodingZip.toString());
+    }
 
     Clip clip = null;
     double clipBuffer = args.getDouble("clip_buffer",
@@ -348,27 +385,6 @@ public class Basemap extends ForwardingProfile {
           clipBuffer, Paths.get(clipArg));
     }
 
-    List<String> availableLayers = List.of(
-      Boundaries.LAYER_NAME,
-      Buildings.LAYER_NAME,
-      Landuse.LAYER_NAME,
-      Landcover.LAYER_NAME,
-      Places.LAYER_NAME,
-      Pois.LAYER_NAME,
-      Roads.LAYER_NAME,
-      Transit.LAYER_NAME,
-      Water.LAYER_NAME,
-      Earth.LAYER_NAME
-    );
-
-    String layer = args.getString("layer",
-      "Process only a single layer. Possible values are: " + String.join(", ", availableLayers), "");
-    if (!(layer.isEmpty() || availableLayers.contains(layer))) {
-      LOGGER.error("Error: --layer={} is not a valid option. Possible values are: {}", layer,
-        String.join(", ", availableLayers));
-      System.exit(1);
-    }
-
     fontRegistry.loadFontBundle("NotoSansDevanagari-Regular", "1", "Devanagari");
 
     String outputName;
@@ -382,9 +398,25 @@ public class Basemap extends ForwardingProfile {
     } else {
       outputName = area;
     }
+    String outputPath = args.getString("output", "Output file path and format.", "");
+    if (outputPath.isEmpty()) {
+      outputPath = outputName + ".pmtiles";
+    }
 
-    planetiler.setProfile(new Basemap(qrankDb, countryCoder, clip, layer))
-      .setOutput(Path.of(outputName + ".pmtiles"))
+    planetiler.setProfile(new Basemap(qrankDb, countryCoder, clip, layer, true))
+      .setOutput(Path.of(outputPath))
       .run();
+  }
+
+  private static boolean needsSource(String layer, String... sourceLayers) {
+    if (layer.isEmpty()) {
+      return true;
+    }
+    for (String sourceLayer : sourceLayers) {
+      if (layer.equals(sourceLayer)) {
+        return true;
+      }
+    }
+    return false;
   }
 }

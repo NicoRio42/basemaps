@@ -39,6 +39,8 @@ mvn clean package
 java -jar target/*-with-deps.jar --download --force --area=monaco
 ```
 
+This fork defaults to a hiking/MTB-oriented `roads` tileset: only trail-like `path`, `track`, `footway`, `bridleway`, and `steps` linework is emitted, and `sac_scale` / `mtb:scale` tags are preserved when present. The original layer logic is still available by explicitly passing `--layer=<name>`.
+
 4. Switch to the `app/` directory to run the map frontend:
 
 ```shell

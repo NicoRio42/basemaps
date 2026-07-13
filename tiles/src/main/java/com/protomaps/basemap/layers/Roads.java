@@ -31,12 +31,21 @@ import org.locationtech.jts.geom.LineString;
 public class Roads implements ForwardingProfile.LayerPostProcessor, ForwardingProfile.OsmRelationPreprocessor {
 
   private final CountryCoder countryCoder;
+  private final boolean hikingMtbOnly;
 
   public Roads(CountryCoder countryCoder) {
+    this(countryCoder, false);
+  }
+
+  public Roads(CountryCoder countryCoder, boolean hikingMtbOnly) {
     this.countryCoder = countryCoder;
+    this.hikingMtbOnly = hikingMtbOnly;
   }
 
   public static final String LAYER_NAME = "roads";
+  private static final Set<String> HIKING_MTB_HIGHWAYS = Set.of(
+    "bridleway", "footway", "path", "steps", "track"
+  );
 
   private static final MultiExpression.Index<Map<String, Object>> osmKindsIndex = MultiExpression.of(List.of(
     rule(
@@ -338,6 +347,9 @@ public class Roads implements ForwardingProfile.LayerPostProcessor, ForwardingPr
     }
 
     String highway = sf.getString("highway");
+    if (hikingMtbOnly && !isHikingMtbHighway(sf, highway)) {
+      return;
+    }
 
     var locale = new CartographicLocale();
 
@@ -396,6 +408,8 @@ public class Roads implements ForwardingProfile.LayerPostProcessor, ForwardingPr
       .setMinPixelSize(0)
       .setPixelTolerance(0)
       .setMinZoom(minZoom);
+
+    inheritTrailScaleAttrs(feat, sf);
 
     if (!kindDetail.isEmpty()) {
       feat.setAttr("kind_detail", kindDetail);
@@ -493,7 +507,9 @@ public class Roads implements ForwardingProfile.LayerPostProcessor, ForwardingPr
     }
 
     processOsmHighways(sf, features);
-    processOsmNonHighways(sf, features);
+    if (!hikingMtbOnly) {
+      processOsmNonHighways(sf, features);
+    }
 
   }
 
@@ -518,6 +534,10 @@ public class Roads implements ForwardingProfile.LayerPostProcessor, ForwardingPr
 
   public void processOverture(SourceFeature sf, FeatureCollector features) {
     if ("base".equals(sf.getString("theme")) && "infrastructure".equals(sf.getString("type"))) {
+      if (hikingMtbOnly) {
+        return;
+      }
+
       if (!"airport".equals(sf.getString("subtype")))
         return;
 
@@ -554,10 +574,13 @@ public class Roads implements ForwardingProfile.LayerPostProcessor, ForwardingPr
 
     String subtype = sf.getString("subtype");
     if ("road".equals(subtype)) {
+      if (hikingMtbOnly && !isHikingMtbHighway(sf.getString("class"))) {
+        return;
+      }
       kindMatches = overtureRoadKindsIndex.getMatches(sf);
-    } else if ("rail".equals(subtype)) {
+    } else if (!hikingMtbOnly && "rail".equals(subtype)) {
       kindMatches = overtureRailKindsIndex.getMatches(sf);
-    } else if ("water".equals(subtype)) {
+    } else if (!hikingMtbOnly && "water".equals(subtype)) {
       kindMatches = overtureWaterKindsIndex.getMatches(sf);
     } else {
       return;
@@ -660,6 +683,28 @@ public class Roads implements ForwardingProfile.LayerPostProcessor, ForwardingPr
 
     if (props.level != null) {
       feat.setAttr("level", props.level);
+    }
+  }
+
+  private boolean isHikingMtbHighway(SourceFeature sf, String highway) {
+    if (!isHikingMtbHighway(highway)) {
+      return false;
+    }
+
+    // Sidewalks and crossings use the footway class but are not hiking/MTB trail geometry.
+    return !sf.hasTag("footway", "sidewalk", "crossing");
+  }
+
+  private boolean isHikingMtbHighway(String highway) {
+    return HIKING_MTB_HIGHWAYS.contains(highway);
+  }
+
+  private void inheritTrailScaleAttrs(FeatureCollector.Feature feat, SourceFeature sf) {
+    if (sf.hasTag("sac_scale")) {
+      feat.setAttr("sac_scale", sf.getString("sac_scale"));
+    }
+    if (sf.hasTag("mtb:scale")) {
+      feat.setAttr("mtb:scale", sf.getString("mtb:scale"));
     }
   }
 
