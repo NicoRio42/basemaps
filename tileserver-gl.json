@@ -1,0 +1,22 @@
+{
+  "options": {
+    "paths": {
+      "root": "",
+      "styles": "styles",
+      "mbtiles": "."
+    },
+    "allowedHosts": "localhost,127.0.0.1"
+  },
+  "styles": {
+    "trails": {
+      "style": "trails.json",
+      "serve_data": true,
+      "serve_rendered": true
+    }
+  },
+  "data": {
+    "rhone-alpes": {
+      "mbtiles": "rhone-alpes.mbtiles"
+    }
+  }
+}

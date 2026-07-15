@@ -2,3 +2,4 @@
 node_modules
 basemaps-assets
 run.sh
+docker.sh

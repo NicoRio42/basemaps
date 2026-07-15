@@ -1,0 +1,7 @@
+target/
+data/
+*.pmtiles
+*.mbtiles
+*.log
+.idea/
+.vscode/

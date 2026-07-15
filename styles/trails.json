@@ -1,0 +1,156 @@
+{
+  "version": 8,
+  "name": "Rhône-Alpes hiking and MTB trails",
+  "metadata": {
+    "description": "Solid lines show sac_scale; dashed lines show mtb:scale. Vector tiles are served by TileServer GL."
+  },
+  "center": [5.481668, 45.342865],
+  "zoom": 12,
+  "sources": {
+    "trails": {
+      "type": "vector",
+      "tiles": [
+        "http://localhost:8080/data/rhone-alpes/{z}/{x}/{y}.pbf"
+      ],
+      "attribution": "© OpenStreetMap contributors",
+      "bounds": [3.680419921875, 44.11125397357152, 7.196044921875, 46.55130547880642],
+      "minzoom": 12,
+      "maxzoom": 15
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#f7f5f0"
+      }
+    },
+    {
+      "id": "trails-without-scale",
+      "type": "line",
+      "source": "trails",
+      "source-layer": "roads",
+      "minzoom": 12,
+      "filter": [
+        "all",
+        ["!", ["has", "sac_scale"]],
+        ["!", ["has", "mtb:scale"]]
+      ],
+      "layout": {
+        "line-cap": "round",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#9e9e9e",
+        "line-opacity": 0.65,
+        "line-width": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          12,
+          0.8,
+          15,
+          1.8,
+          18,
+          3.5
+        ]
+      }
+    },
+    {
+      "id": "hiking-sac-scale",
+      "type": "line",
+      "source": "trails",
+      "source-layer": "roads",
+      "minzoom": 12,
+      "filter": ["has", "sac_scale"],
+      "layout": {
+        "line-cap": "round",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": [
+          "match",
+          ["get", "sac_scale"],
+          ["strolling", "hiking"],
+          "#2e9d45",
+          ["mountain_hiking", "moutain_hiking"],
+          "#e6b800",
+          [
+            "demanding_mountain_hiking",
+            "difficult_mountain_hiking",
+            "demanding_mountain_hiking;mountain_hiking"
+          ],
+          "#ef7d00",
+          "alpine_hiking",
+          "#d83b32",
+          "demanding_alpine_hiking",
+          "#8e44ad",
+          "difficult_alpine_hiking",
+          "#3b1d5a",
+          "#e600a9"
+        ],
+        "line-opacity": 0.95,
+        "line-width": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          12,
+          1.4,
+          15,
+          3.2,
+          18,
+          5.5
+        ]
+      }
+    },
+    {
+      "id": "mtb-scale",
+      "type": "line",
+      "source": "trails",
+      "source-layer": "roads",
+      "minzoom": 12,
+      "filter": ["has", "mtb:scale"],
+      "layout": {
+        "line-cap": "butt",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": [
+          "match",
+          ["get", "mtb:scale"],
+          ["0", "0-", "0+"],
+          "#1a9850",
+          ["1", "1-", "1+"],
+          "#66bd63",
+          "1.5",
+          "#a6d96a",
+          ["2", "2-", "2+"],
+          "#f1c40f",
+          ["3", "3-", "3+"],
+          "#f28e2b",
+          "4",
+          "#e34a33",
+          "5",
+          "#9c3db3",
+          ["6", "6+"],
+          "#222222",
+          "#e600a9"
+        ],
+        "line-opacity": 1,
+        "line-width": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          12,
+          1.2,
+          15,
+          2.4,
+          18,
+          4
+        ],
+        "line-dasharray": [2, 1.5]
+      }
+    }
+  ]
+}

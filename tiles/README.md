@@ -12,10 +12,26 @@ By default this build profile emits the `roads` layer in hiking/MTB-only mode, p
 
 ## Docker
 
-```
-docker build -t protomaps/basemaps .
+From the repository root, build the pipeline image:
+
+```shell
+docker build --tag basemaps:local ./tiles
 ```
 
+Run a small build and persist both downloaded sources and the generated archive in
+`tiles/data`:
+
+```shell
+mkdir -p tiles/data
+docker run --rm \
+  --user "$(id -u):$(id -g)" \
+  --memory=2g --cpus=2 \
+  --env JAVA_TOOL_OPTIONS=-Xmx1g \
+  --volume "$PWD/tiles/data:/tiles/data" \
+  basemaps:local \
+  --download --force --area=monaco \
+  --output=/tiles/data/monaco.pmtiles
 ```
-docker run -v ./data:/tiles/data --rm -it protomaps/basemaps --output=data/monaco.pmtiles --area=monaco
-```
+
+See the root [README](../README.md#docker-hub-and-vps-deployment) for Docker Hub,
+detached VPS deployment, and input-dependent resource sizing.
